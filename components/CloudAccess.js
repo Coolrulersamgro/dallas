@@ -16,6 +16,21 @@ export default function CloudAccess({ children }) {
   const [businessName, setBusinessName] = useState('');
   const [message, setMessage] = useState('');
   const [offline, setOffline] = useState(false);
+  const [networkAvailable, setNetworkAvailable] = useState(true);
+  const [identityReady, setIdentityReady] = useState(false);
+  const IDENTITY_KEY = 'dallas_cached_identity';
+
+  async function checkNetwork() {
+    if (Platform.OS === 'web' && typeof navigator !== 'undefined' && !navigator.onLine) return false;
+    try {
+      const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timeout = setTimeout(() => controller?.abort(), 4500);
+      try {
+        const response = await fetch('https://aunjthildubbfpmsozhw.supabase.co/auth/v1/health', { method: 'GET', signal: controller?.signal });
+        return !!response;
+      } finally { clearTimeout(timeout); }
+    } catch { return false; }
+  }
 
   async function finishConnection(user) {
     setSession({ user });
@@ -28,8 +43,10 @@ export default function CloudAccess({ children }) {
 
     if (membership?.business_id) {
       setUserRole(membership.role);
+      await AsyncStorage.setItem(IDENTITY_KEY, JSON.stringify({ userId:user.id, email:user.email || '', phone:user.phone || '', role:membership.role, businessId:membership.business_id }));
       await connectDallasBusiness(membership.business_id, membership.role);
       setOffline(true);
+      setNetworkAvailable(true);
       return true;
     }
 
@@ -53,16 +70,48 @@ export default function CloudAccess({ children }) {
     supabase.auth.getSession().then(async ({ data, error }) => {
       if (!mounted) return;
       if (error) setMessage(error.message);
+      const online = await checkNetwork();
+      if (mounted) setNetworkAvailable(online);
       if (data?.session) {
         try { await finishConnection(data.session.user); }
-        catch (e) { if (mounted) setMessage(e.message || 'Could not connect to Dallas cloud. You can continue offline.'); }
+        catch (e) {
+          const cachedRaw = await AsyncStorage.getItem(IDENTITY_KEY);
+          const cached = cachedRaw ? JSON.parse(cachedRaw) : null;
+          if (mounted && cached?.userId === data.session.user.id) {
+            setSession(data.session); setUserRole(cached.role || 'offline'); setOffline(true);
+            setMessage('Offline mode: your saved Dallas records are available. Changes will sync when internet returns.');
+          } else if (mounted) setMessage(e.message || 'Could not connect to Dallas cloud. You can continue offline.');
+        }
+      } else if (!online && mounted) {
+        const cachedRaw = await AsyncStorage.getItem(IDENTITY_KEY);
+        const cached = cachedRaw ? JSON.parse(cachedRaw) : null;
+        if (cached?.userId) { setUserRole(cached.role || 'offline'); setOffline(true); }
+        else setOffline(true);
       }
-      if (mounted) setLoading(false);
+      if (mounted) { setIdentityReady(true); setLoading(false); }
     });
     const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
       if (mounted) setSession(nextSession);
     });
-    return () => { mounted = false; listener?.subscription?.unsubscribe(); };
+    let active = true;
+    const refreshNetwork = async () => {
+      const online = await checkNetwork();
+      if (!active || !mounted) return;
+      setNetworkAvailable(online);
+      if (online && offline) {
+        const { data } = await supabase.auth.getSession();
+        if (data?.session) {
+          try { await finishConnection(data.session.user); setMessage('Online mode restored. Dallas is syncing your records.'); }
+          catch { setMessage('Internet is back, but cloud sync is still reconnecting. Your local records remain safe.'); }
+        } else { setOffline(false); setMessage('Internet connection restored. Sign in to connect your Dallas account.'); }
+      }
+      if (!online && !offline) { setOffline(true); setMessage('No internet connection. Dallas has switched to offline mode.'); }
+    };
+    const interval = setInterval(refreshNetwork, 8000);
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      window.addEventListener('online', refreshNetwork); window.addEventListener('offline', refreshNetwork);
+    }
+    return () => { mounted = false; active = false; clearInterval(interval); if (Platform.OS === 'web' && typeof window !== 'undefined') { window.removeEventListener('online', refreshNetwork); window.removeEventListener('offline', refreshNetwork); } listener?.subscription?.unsubscribe(); };
   }, []);
 
   async function signIn() {
@@ -107,6 +156,7 @@ export default function CloudAccess({ children }) {
   async function signOut() {
     await supabase.auth.signOut();
     await AsyncStorage.removeItem('dallas_sync_state');
+    await AsyncStorage.removeItem(IDENTITY_KEY);
     setSession(null);
     setUserRole('offline');
     setPassword('');
@@ -141,6 +191,7 @@ export default function CloudAccess({ children }) {
         )}
         {!!message && <Text style={styles.message}>{message}</Text>}
         <TouchableOpacity onPress={() => setOffline(true)} style={styles.offline}><Text style={styles.offlineText}>Continue using Dallas offline</Text></TouchableOpacity>
+        <Text style={styles.foot}>{networkAvailable ? 'Internet detected' : 'No internet detected · Offline mode'}</Text>
         <Text style={styles.foot}>Your existing offline records are kept on this device. Dallas will merge records by ID during sync instead of replacing them with an empty cloud database.</Text>
       </ScrollView>
     </KeyboardAvoidingView>
