@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase } from '../lib/supabase';
@@ -16,6 +16,9 @@ export default function CloudAccess({ children }) {
   const [businessName, setBusinessName] = useState('');
   const [message, setMessage] = useState('');
   const [offline, setOffline] = useState(false);
+  const offlineRef = useRef(false);
+  const [cachedIdentity, setCachedIdentity] = useState(null);
+  useEffect(() => { offlineRef.current = offline; }, [offline]);
   const [networkAvailable, setNetworkAvailable] = useState(true);
   const [identityReady, setIdentityReady] = useState(false);
   const IDENTITY_KEY = 'dallas_cached_identity';
@@ -43,7 +46,9 @@ export default function CloudAccess({ children }) {
 
     if (membership?.business_id) {
       setUserRole(membership.role);
-      await AsyncStorage.setItem(IDENTITY_KEY, JSON.stringify({ userId:user.id, email:user.email || '', phone:user.phone || '', role:membership.role, businessId:membership.business_id }));
+      const identity = { userId:user.id, email:user.email || '', phone:user.phone || '', role:membership.role, businessId:membership.business_id };
+      setCachedIdentity(identity);
+      await AsyncStorage.setItem(IDENTITY_KEY, JSON.stringify(identity));
       await connectDallasBusiness(membership.business_id, membership.role);
       setOffline(true);
       setNetworkAvailable(true);
@@ -78,14 +83,14 @@ export default function CloudAccess({ children }) {
           const cachedRaw = await AsyncStorage.getItem(IDENTITY_KEY);
           const cached = cachedRaw ? JSON.parse(cachedRaw) : null;
           if (mounted && cached?.userId === data.session.user.id) {
-            setSession(data.session); setUserRole(cached.role || 'offline'); setOffline(true);
+            setCachedIdentity(cached); setSession(data.session); setUserRole(cached.role || 'offline'); setOffline(true);
             setMessage('Offline mode: your saved Dallas records are available. Changes will sync when internet returns.');
           } else if (mounted) setMessage(e.message || 'Could not connect to Dallas cloud. You can continue offline.');
         }
       } else if (!online && mounted) {
         const cachedRaw = await AsyncStorage.getItem(IDENTITY_KEY);
         const cached = cachedRaw ? JSON.parse(cachedRaw) : null;
-        if (cached?.userId) { setUserRole(cached.role || 'offline'); setOffline(true); }
+        if (cached?.userId) { setCachedIdentity(cached); setUserRole(cached.role || 'offline'); setOffline(true); }
         else setOffline(true);
       }
       if (mounted) { setIdentityReady(true); setLoading(false); }
@@ -98,14 +103,14 @@ export default function CloudAccess({ children }) {
       const online = await checkNetwork();
       if (!active || !mounted) return;
       setNetworkAvailable(online);
-      if (online && offline) {
+      if (online && offlineRef.current) {
         const { data } = await supabase.auth.getSession();
         if (data?.session) {
           try { await finishConnection(data.session.user); setMessage('Online mode restored. Dallas is syncing your records.'); }
           catch { setMessage('Internet is back, but cloud sync is still reconnecting. Your local records remain safe.'); }
         } else { setOffline(false); setMessage('Internet connection restored. Sign in to connect your Dallas account.'); }
       }
-      if (!online && !offline) { setOffline(true); setMessage('No internet connection. Dallas has switched to offline mode.'); }
+      if (!online && !offlineRef.current) { setOffline(true); setMessage('No internet connection. Dallas has switched to offline mode.'); }
     };
     const interval = setInterval(refreshNetwork, 8000);
     if (Platform.OS === 'web' && typeof window !== 'undefined') {
@@ -157,13 +162,14 @@ export default function CloudAccess({ children }) {
     await supabase.auth.signOut();
     await AsyncStorage.removeItem('dallas_sync_state');
     await AsyncStorage.removeItem(IDENTITY_KEY);
+    setCachedIdentity(null);
     setSession(null);
     setUserRole('offline');
     setPassword('');
     setMessage('Signed out of cloud access. Your local Dallas records remain on this device.');
   }
 
-  if (offline) return React.cloneElement(children, { userRole, userEmail: session?.user?.email || '', userPhone: session?.user?.phone || '', userId: session?.user?.id || '' });
+  if (offline) return React.cloneElement(children, { userRole, userEmail: session?.user?.email || cachedIdentity?.email || '', userPhone: session?.user?.phone || cachedIdentity?.phone || '', userId: session?.user?.id || cachedIdentity?.userId || '' });
   if (loading) return <View style={styles.center}><ActivityIndicator size="large" color="#123B2D" /><Text style={styles.muted}>Preparing Dallas…</Text></View>;
 
   return (
