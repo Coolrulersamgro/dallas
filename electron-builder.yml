@@ -1,0 +1,22 @@
+appId: com.coolrulersam.dallas.desktop
+productName: Dallas
+directories:
+  output: release
+files:
+  - desktop/**
+  - dist/**
+  - package.json
+extraMetadata:
+  main: desktop/main.cjs
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+  artifactName: Dallas-Setup-${version}-Windows-${arch}.${ext}
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
