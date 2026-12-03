@@ -55,13 +55,29 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleRelease
 
+      - name: Verify APK package and signature
+        working-directory: android
+        run: |
+          APK="app/build/outputs/apk/release/app-release.apk"
+          test -s "$APK"
+          unzip -t "$APK"
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)"
+          AAPT="$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -n 1)"
+          test -n "$APKSIGNER"
+          test -n "$AAPT"
+          "$APKSIGNER" verify --verbose "$APK"
+          "$AAPT" dump badging "$APK" | tee /tmp/dallas-apk-badging.txt
+          grep -q "^package:" /tmp/dallas-apk-badging.txt
+          grep -q "^sdkVersion:" /tmp/dallas-apk-badging.txt
+
       - name: Publish public APK download
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="dallas-apk-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
           APK="android/app/build/outputs/apk/release/app-release.apk"
-          gh release create "$TAG" "$APK" \
+          cp "$APK" Dallas-Android.apk
+          gh release create "$TAG" Dallas-Android.apk \
             --title "Dallas Android APK - Build ${GITHUB_RUN_NUMBER}" \
             --notes "Public Android installer. Install this APK directly; no ZIP extraction is required."
           gh release edit "$TAG" --draft=false --prerelease=false
