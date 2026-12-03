@@ -1,0 +1,159 @@
+import React, { useEffect, useState } from 'react';
+import { ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { supabase } from '../lib/supabase';
+import { connectDallasBusiness } from '../lib/dallasCloud';
+
+const OWNER_EMAIL = 'ameeropworastanley@gmail.com';
+
+export default function CloudAccess({ children }) {
+  const [session, setSession] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [email, setEmail] = useState(OWNER_EMAIL);
+  const [password, setPassword] = useState('');
+  const [businessName, setBusinessName] = useState('');
+  const [message, setMessage] = useState('');
+  const [offline, setOffline] = useState(false);
+
+  async function finishConnection(user) {
+    setSession({ user });
+    const { data: membership, error: memberError } = await supabase
+      .from('business_members')
+      .select('business_id,role')
+      .eq('user_id', user.id)
+      .maybeSingle();
+    if (memberError) throw memberError;
+
+    if (membership?.business_id) {
+      await connectDallasBusiness(membership.business_id, membership.role);
+      setOffline(true);
+      return true;
+    }
+
+    if ((user.email || '').toLowerCase() !== OWNER_EMAIL) {
+      setMessage('This account has not been added to a Dallas business yet. Ask the owner to invite you.');
+      return false;
+    }
+
+    const raw = await AsyncStorage.getItem('dallas_data');
+    const local = raw ? JSON.parse(raw) : {};
+    const suggestedName = local?.business?.name && local.business.name !== 'My Business' ? local.business.name : '';
+    setBusinessName((current) => current || suggestedName);
+    setMessage('Your owner account is signed in. Enter your business name to create its secure cloud workspace.');
+    return false;
+  }
+
+  useEffect(() => {
+    let mounted = true;
+    supabase.auth.getSession().then(async ({ data, error }) => {
+      if (!mounted) return;
+      if (error) setMessage(error.message);
+      if (data?.session) {
+        try { await finishConnection(data.session.user); }
+        catch (e) { if (mounted) setMessage(e.message || 'Could not connect to Dallas cloud. You can continue offline.'); }
+      }
+      if (mounted) setLoading(false);
+    });
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      if (mounted) setSession(nextSession);
+    });
+    return () => { mounted = false; listener?.subscription?.unsubscribe(); };
+  }, []);
+
+  async function signIn() {
+    if (!email.trim() || !password) return setMessage('Enter your email and password.');
+    setBusy(true); setMessage('');
+    try {
+      const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim().toLowerCase(), password });
+      if (error) throw error;
+      await finishConnection(data.user);
+    } catch (e) { setMessage(e.message || 'Sign-in failed. Check your details and internet connection.'); }
+    finally { setBusy(false); }
+  }
+
+  async function signUp() {
+    if (email.trim().toLowerCase() !== OWNER_EMAIL) return setMessage('The first Dallas owner account must use the designated owner email.');
+    if (password.length < 8) return setMessage('Use a password with at least 8 characters.');
+    setBusy(true); setMessage('');
+    try {
+      const { data, error } = await supabase.auth.signUp({ email: OWNER_EMAIL, password });
+      if (error) throw error;
+      if (data.session) await finishConnection(data.user);
+      else setMessage('Account request submitted. Check the owner email inbox, verify the address, then return and sign in.');
+    } catch (e) { setMessage(e.message || 'Account registration failed.'); }
+    finally { setBusy(false); }
+  }
+
+  async function createBusiness() {
+    if (!businessName.trim()) return setMessage('Enter your business name.');
+    setBusy(true); setMessage('');
+    try {
+      const { data, error } = await supabase.rpc('create_dallas_business', { p_name: businessName.trim() });
+      if (error) throw error;
+      await connectDallasBusiness(data, 'owner');
+      setOffline(true);
+    } catch (e) { setMessage(e.message || 'Could not create the Dallas workspace.'); }
+    finally { setBusy(false); }
+  }
+
+  async function signOut() {
+    await supabase.auth.signOut();
+    await AsyncStorage.removeItem('dallas_sync_state');
+    setSession(null);
+    setPassword('');
+    setMessage('Signed out of cloud access. Your local Dallas records remain on this device.');
+  }
+
+  if (offline) return children;
+  if (loading) return <View style={styles.center}><ActivityIndicator size="large" color="#123B2D" /><Text style={styles.muted}>Preparing Dallas…</Text></View>;
+
+  return (
+    <KeyboardAvoidingView style={styles.root} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        <Text style={styles.logo}>Dallas</Text>
+        <Text style={styles.heading}>Your business, across devices.</Text>
+        <Text style={styles.copy}>Sign in with your email to connect your business records securely. You can still use Dallas offline at any time.</Text>
+        {session && (session.user.email || '').toLowerCase() === OWNER_EMAIL ? (
+          <>
+            <Text style={styles.label}>BUSINESS NAME</Text>
+            <TextInput value={businessName} onChangeText={setBusinessName} placeholder="Enter your business name" style={styles.input} />
+            <TouchableOpacity disabled={busy} onPress={createBusiness} style={styles.primary}><Text style={styles.primaryText}>{busy ? 'Please wait…' : 'Create cloud workspace'}</Text></TouchableOpacity>
+            <TouchableOpacity disabled={busy} onPress={signOut} style={styles.secondary}><Text style={styles.secondaryText}>Sign out</Text></TouchableOpacity>
+          </>
+        ) : (
+          <>
+            <Text style={styles.label}>EMAIL ADDRESS</Text>
+            <TextInput value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" autoCorrect={false} style={styles.input} />
+            <Text style={styles.label}>PASSWORD</Text>
+            <TextInput value={password} onChangeText={setPassword} secureTextEntry autoCapitalize="none" style={styles.input} />
+            <TouchableOpacity disabled={busy} onPress={signIn} style={styles.primary}><Text style={styles.primaryText}>{busy ? 'Please wait…' : 'Sign in'}</Text></TouchableOpacity>
+            <TouchableOpacity disabled={busy} onPress={signUp} style={styles.secondary}><Text style={styles.secondaryText}>Create owner account</Text></TouchableOpacity>
+          </>
+        )}
+        {!!message && <Text style={styles.message}>{message}</Text>}
+        <TouchableOpacity onPress={() => setOffline(true)} style={styles.offline}><Text style={styles.offlineText}>Continue using Dallas offline</Text></TouchableOpacity>
+        <Text style={styles.foot}>Your existing offline records are kept on this device. Dallas will merge records by ID during sync instead of replacing them with an empty cloud database.</Text>
+      </ScrollView>
+    </KeyboardAvoidingView>
+  );
+}
+
+const styles = StyleSheet.create({
+  root:{flex:1,backgroundColor:'#F5F7F2'},
+  center:{flex:1,alignItems:'center',justifyContent:'center',backgroundColor:'#F5F7F2',gap:12},
+  content:{flexGrow:1,justifyContent:'center',padding:24,maxWidth:520,width:'100%',alignSelf:'center'},
+  logo:{fontSize:36,fontWeight:'900',color:'#123B2D',textAlign:'center'},
+  heading:{fontSize:22,fontWeight:'900',color:'#123B2D',textAlign:'center',marginTop:10},
+  copy:{fontSize:14,color:'#66736A',textAlign:'center',lineHeight:21,marginTop:10,marginBottom:20},
+  label:{fontSize:11,fontWeight:'900',color:'#66736A',marginTop:12,marginBottom:5},
+  input:{backgroundColor:'white',borderColor:'#DCE5DC',borderWidth:1,borderRadius:10,padding:14,fontSize:16,color:'#173D2B'},
+  primary:{backgroundColor:'#123B2D',padding:15,borderRadius:10,alignItems:'center',marginTop:18},
+  primaryText:{color:'white',fontWeight:'900'},
+  secondary:{borderWidth:1,borderColor:'#123B2D',padding:14,borderRadius:10,alignItems:'center',marginTop:10},
+  secondaryText:{color:'#123B2D',fontWeight:'800'},
+  message:{color:'#A34B35',fontSize:13,lineHeight:19,marginTop:14,textAlign:'center'},
+  offline:{padding:14,alignItems:'center',marginTop:14},
+  offlineText:{color:'#123B2D',fontWeight:'800',textDecorationLine:'underline'},
+  foot:{fontSize:11,color:'#7B877E',lineHeight:17,textAlign:'center',marginTop:8},
+});
