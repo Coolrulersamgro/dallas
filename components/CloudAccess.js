@@ -111,7 +111,7 @@ export default function CloudAccess({ children }) {
     setMessage('Signed out of cloud access. Your local Dallas records remain on this device.');
   }
 
-  if (offline) return React.cloneElement(children, { userRole, userEmail: session?.user?.email || '' });
+  if (offline) return React.cloneElement(children, { userRole, userEmail: session?.user?.email || '', userId: session?.user?.id || '' });
   if (loading) return <View style={styles.center}><ActivityIndicator size="large" color="#123B2D" /><Text style={styles.muted}>Preparing Dallas…</Text></View>;
 
   return (
