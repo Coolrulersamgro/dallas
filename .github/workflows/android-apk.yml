@@ -6,6 +6,9 @@ on:
     branches: [main]
     paths:
       - 'App.js'
+      - 'lib/**'
+      - 'components/**'
+      - 'README.md'
       - 'app.json'
       - 'package.json'
       - 'eas.json'
