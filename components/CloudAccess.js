@@ -69,7 +69,9 @@ export default function CloudAccess({ children }) {
     if (!email.trim() || !password) return setMessage('Enter your email and password.');
     setBusy(true); setMessage('');
     try {
-      const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim().toLowerCase(), password });
+      const identifier=email.trim();
+      const credentials=identifier.includes('@')?{email:identifier.toLowerCase(),password}:{phone:identifier.replace(/[\\s()-]/g,''),password};
+      const { data, error } = await supabase.auth.signInWithPassword(credentials);
       if (error) throw error;
       await finishConnection(data.user);
     } catch (e) { setMessage(e.message || 'Sign-in failed. Check your details and internet connection.'); }
@@ -111,7 +113,7 @@ export default function CloudAccess({ children }) {
     setMessage('Signed out of cloud access. Your local Dallas records remain on this device.');
   }
 
-  if (offline) return React.cloneElement(children, { userRole, userEmail: session?.user?.email || '', userId: session?.user?.id || '' });
+  if (offline) return React.cloneElement(children, { userRole, userEmail: session?.user?.email || '', userPhone: session?.user?.phone || '', userId: session?.user?.id || '' });
   if (loading) return <View style={styles.center}><ActivityIndicator size="large" color="#123B2D" /><Text style={styles.muted}>Preparing Dallas…</Text></View>;
 
   return (
@@ -119,7 +121,7 @@ export default function CloudAccess({ children }) {
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <Text style={styles.logo}>Dallas</Text>
         <Text style={styles.heading}>Your business, across devices.</Text>
-        <Text style={styles.copy}>Sign in with your email to connect your business records securely. You can still use Dallas offline at any time.</Text>
+        <Text style={styles.copy}>Sign in with your owner email or your staff phone number and password to connect your business records securely. You can still use Dallas offline at any time.</Text>
         {session && (session.user.email || '').toLowerCase() === OWNER_EMAIL ? (
           <>
             <Text style={styles.label}>BUSINESS NAME</Text>
@@ -129,8 +131,8 @@ export default function CloudAccess({ children }) {
           </>
         ) : (
           <>
-            <Text style={styles.label}>EMAIL ADDRESS</Text>
-            <TextInput value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" autoCorrect={false} style={styles.input} />
+            <Text style={styles.label}>OWNER EMAIL OR STAFF PHONE NUMBER</Text>
+            <TextInput value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" autoCorrect={false} placeholder="Owner email or +254712345678" style={styles.input} />
             <Text style={styles.label}>PASSWORD</Text>
             <TextInput value={password} onChangeText={setPassword} secureTextEntry autoCapitalize="none" style={styles.input} />
             <TouchableOpacity disabled={busy} onPress={signIn} style={styles.primary}><Text style={styles.primaryText}>{busy ? 'Please wait…' : 'Sign in'}</Text></TouchableOpacity>
