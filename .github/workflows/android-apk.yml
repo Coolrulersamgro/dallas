@@ -55,11 +55,13 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleRelease
 
-      - name: Publish direct APK download
+      - name: Publish public APK download
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          TAG="dallas-apk-${GITHUB_RUN_NUMBER}"
-          gh release create "$TAG" android/app/build/outputs/apk/release/app-release.apk \
+          TAG="dallas-apk-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
+          APK="android/app/build/outputs/apk/release/app-release.apk"
+          gh release create "$TAG" "$APK" \
             --title "Dallas Android APK - Build ${GITHUB_RUN_NUMBER}" \
-            --notes "Install the APK directly on Android. This is a standalone APK file; no ZIP extraction is required."
+            --notes "Public Android installer. Install this APK directly; no ZIP extraction is required."
+          gh release edit "$TAG" --draft=false --prerelease=false
