@@ -1,0 +1,57 @@
+name: Dallas Windows Desktop Installer
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'App.js'
+      - 'app.json'
+      - 'app.config.js'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'assets/**'
+      - 'components/**'
+      - 'lib/**'
+      - 'desktop/**'
+      - 'electron-builder.yml'
+      - '.github/workflows/windows-desktop.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Check out Dallas
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Install Expo web runtime
+        run: npx expo install @expo/metro-runtime
+
+      - name: Export offline web app
+        shell: pwsh
+        run: |
+          $env:EXPO_PUBLIC_BASE_URL = "/"
+          npx expo export --platform web --output-dir dist
+
+      - name: Build Windows installer
+        run: npx electron-builder --win nsis --x64 --config electron-builder.yml
+
+      - name: Upload Windows installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: Dallas-Windows-Installer
+          path: release/*.exe
+          if-no-files-found: error
+          retention-days: 30
