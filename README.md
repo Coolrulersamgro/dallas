@@ -48,3 +48,17 @@ The GitHub Actions workflow validates the Expo Android bundle, generates the nat
 ## Quality notes
 
 CI verifies that the JavaScript bundle exports and that the Android release build completes. This is not a substitute for testing on a physical Android device. Before production use, verify stock deductions, invoice and debt balances, data retention, exports, date handling and all finance calculations on the target phone.
+
+
+## Online access (new)
+
+Dallas now includes an optional Supabase-backed account connection using email and password. The first owner account is restricted to the designated owner email configured for this Dallas deployment. The first connection creates a cloud business workspace and backs up the current local `dallas_data` before attempting the initial sync.
+
+- Existing local records remain in AsyncStorage and are merged into the cloud snapshot by record ID; local data is not replaced with an empty cloud state.
+- Cloud snapshot writes use revision checks to detect concurrent changes from another device.
+- Signed-in owners and managers can sync the shared business snapshot. The app retries cloud sync in the background while it is open.
+- Dallas can still be opened in offline mode. Cloud sync resumes when the signed-in app has connectivity.
+- The Supabase URL and publishable key are client-side configuration values; database access is protected by Row Level Security. Never add a Supabase secret or service-role key to the mobile app.
+- Staff invitation and role-management screens, invitation email delivery, and full multi-device acceptance testing remain follow-up work before treating multi-user online access as production complete.
+
+To run locally, install dependencies and start Expo. The Supabase project connection is configured in `lib/supabase.js`.
