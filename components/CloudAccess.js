@@ -8,6 +8,7 @@ const OWNER_EMAIL = 'ameeropworastanley@gmail.com';
 
 export default function CloudAccess({ children }) {
   const [session, setSession] = useState(null);
+  const [userRole, setUserRole] = useState('offline');
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [email, setEmail] = useState(OWNER_EMAIL);
@@ -26,16 +27,19 @@ export default function CloudAccess({ children }) {
     if (memberError) throw memberError;
 
     if (membership?.business_id) {
+      setUserRole(membership.role);
       await connectDallasBusiness(membership.business_id, membership.role);
       setOffline(true);
       return true;
     }
 
     if ((user.email || '').toLowerCase() !== OWNER_EMAIL) {
+      setUserRole('offline');
       setMessage('This account has not been added to a Dallas business yet. Ask the owner to invite you.');
       return false;
     }
 
+    setUserRole('owner');
     const raw = await AsyncStorage.getItem('dallas_data');
     const local = raw ? JSON.parse(raw) : {};
     const suggestedName = local?.business?.name && local.business.name !== 'My Business' ? local.business.name : '';
@@ -92,6 +96,7 @@ export default function CloudAccess({ children }) {
       const { data, error } = await supabase.rpc('create_dallas_business', { p_name: businessName.trim() });
       if (error) throw error;
       await connectDallasBusiness(data, 'owner');
+      setUserRole('owner');
       setOffline(true);
     } catch (e) { setMessage(e.message || 'Could not create the Dallas workspace.'); }
     finally { setBusy(false); }
@@ -101,11 +106,12 @@ export default function CloudAccess({ children }) {
     await supabase.auth.signOut();
     await AsyncStorage.removeItem('dallas_sync_state');
     setSession(null);
+    setUserRole('offline');
     setPassword('');
     setMessage('Signed out of cloud access. Your local Dallas records remain on this device.');
   }
 
-  if (offline) return React.cloneElement(children, { userRole: session?.user?.email?.toLowerCase() === OWNER_EMAIL ? 'owner' : (session?.user ? 'manager' : 'offline'), userEmail: session?.user?.email || '' });
+  if (offline) return React.cloneElement(children, { userRole, userEmail: session?.user?.email || '' });
   if (loading) return <View style={styles.center}><ActivityIndicator size="large" color="#123B2D" /><Text style={styles.muted}>Preparing Dallas…</Text></View>;
 
   return (
