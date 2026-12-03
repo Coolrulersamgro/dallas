@@ -18,7 +18,7 @@ on:
       - '.github/workflows/windows-desktop.yml'
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build-windows:
@@ -50,7 +50,20 @@ jobs:
       - name: Build Windows installer
         run: npx electron-builder --win nsis --x64 --config electron-builder.yml --publish never
 
-      - name: Upload Windows installer
+      - name: Publish public Windows download
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: dallas-windows-build-${{ github.run_number }}
+          name: Dallas Windows Installer - Build ${{ github.run_number }}
+          body: |
+            Public Windows installer for Dallas.
+            Download the .exe asset below and run it on Windows 10 or Windows 11.
+          files: release/*.exe
+          draft: false
+          prerelease: false
+          make_latest: false
+
+      - name: Upload backup workflow artifact
         uses: actions/upload-artifact@v4
         with:
           name: Dallas-Windows-Installer
