@@ -62,10 +62,8 @@ export default function CloudAccess({ children }) {
     }
 
     setUserRole('owner');
-    const raw = await AsyncStorage.getItem('dallas_data');
-    const local = raw ? JSON.parse(raw) : {};
-    const suggestedName = local?.business?.name && local.business.name !== 'My Business' ? local.business.name : '';
-    setBusinessName((current) => current || suggestedName);
+    // A newly registered owner must not inherit records from another account on this device.
+    setBusinessName((current) => current);
     setMessage('Your owner account is signed in. Enter your business name to create its secure cloud workspace.');
     return false;
   }
@@ -149,8 +147,30 @@ export default function CloudAccess({ children }) {
     if (!businessName.trim()) return setMessage('Enter your business name.');
     setBusy(true); setMessage('');
     try {
-      const { data, error } = await supabase.rpc('create_dallas_business', { p_name: businessName.trim() });
-      if (error) throw error;
+      const previousData = await AsyncStorage.getItem('dallas_data');
+      const backupKey = 'dallas_backup_before_new_owner_' + Date.now();
+      if (previousData) {
+        await AsyncStorage.setItem(backupKey, previousData);
+        await AsyncStorage.setItem('dallas_last_new_owner_backup', backupKey);
+      }
+      const cleanData = {
+        transactions: [], categories: [], budgets: [], goals: [], debts: [], debtHistory: [],
+        notifications: [], recurring: [], done: [], products: [], customers: [], suppliers: [],
+        invoices: [], purchases: [], menuItems: [], cashierSales: [], deletedOrders: [],
+        business: { name: businessName.trim(), phone: '', email: '', address: '', taxPin: '' },
+      };
+      await AsyncStorage.setItem('dallas_data', JSON.stringify(cleanData));
+      await AsyncStorage.removeItem('dallas_sync_state');
+      let data;
+      try {
+        const result = await supabase.rpc('create_dallas_business', { p_name: businessName.trim() });
+        if (result.error) throw result.error;
+        data = result.data;
+      } catch (creationError) {
+        if (previousData !== null) await AsyncStorage.setItem('dallas_data', previousData);
+        else await AsyncStorage.removeItem('dallas_data');
+        throw creationError;
+      }
       await connectDallasBusiness(data, 'owner');
       setUserRole('owner');
       setOffline(true);
@@ -200,7 +220,7 @@ export default function CloudAccess({ children }) {
         {!!message && <Text style={styles.message}>{message}</Text>}
         <TouchableOpacity onPress={() => setOffline(true)} style={styles.offline}><Text style={styles.offlineText}>Continue using Dallas offline</Text></TouchableOpacity>
         <Text style={styles.foot}>{networkAvailable ? 'Internet detected' : 'No internet detected · Offline mode'}</Text>
-        <Text style={styles.foot}>Your existing offline records are kept on this device. Dallas will merge records by ID during sync instead of replacing them with an empty cloud database.</Text>
+        <Text style={styles.foot}>Creating a new owner workspace starts with empty business records. Any records previously stored on this device are backed up separately and are not copied into the new business.</Text>
       </ScrollView>
     </KeyboardAvoidingView>
   );
