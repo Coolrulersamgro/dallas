@@ -165,11 +165,13 @@ export default function CloudAccess({ children }) {
     setCachedIdentity(null);
     setSession(null);
     setUserRole('offline');
+    setOffline(false);
+    setLoading(false);
     setPassword('');
     setMessage('Signed out of cloud access. Your local Dallas records remain on this device.');
   }
 
-  if (offline) return React.cloneElement(children, { userRole, userEmail: session?.user?.email || cachedIdentity?.email || '', userPhone: session?.user?.phone || cachedIdentity?.phone || '', userId: session?.user?.id || cachedIdentity?.userId || '' });
+  if (offline) return React.cloneElement(children, { onSignOut: signOut, userRole, userEmail: session?.user?.email || cachedIdentity?.email || '', userPhone: session?.user?.phone || cachedIdentity?.phone || '', userId: session?.user?.id || cachedIdentity?.userId || '' });
   if (loading) return <View style={styles.center}><ActivityIndicator size="large" color="#123B2D" /><Text style={styles.muted}>Preparing Dallas…</Text></View>;
 
   return (
