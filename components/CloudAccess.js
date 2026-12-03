@@ -29,7 +29,7 @@ export default function CloudAccess({ children }) {
       const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
       const timeout = setTimeout(() => controller?.abort(), 4500);
       try {
-        const response = await fetch('https://aunjthildubbfpmsozhw.supabase.co/auth/v1/health', { method: 'GET', signal: controller?.signal });
+        const response = await fetch('https://aunjthildubbfpmsozhw.supabase.co/auth/v1/health', { method: 'GET', headers: { apikey: 'sb_publishable_7dpxPYPBgL4v4oMbaKFp6w_40XQFs6U' }, signal: controller?.signal });
         return !!response;
       } finally { clearTimeout(timeout); }
     } catch { return false; }
