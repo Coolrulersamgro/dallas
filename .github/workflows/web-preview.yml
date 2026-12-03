@@ -44,6 +44,8 @@ jobs:
         run: npx expo install @expo/metro-runtime
 
       - name: Export Dallas for web
+        env:
+          EXPO_PUBLIC_BASE_URL: /dallas
         run: npx expo export --platform web --output-dir dist
 
       - name: Configure GitHub Pages
