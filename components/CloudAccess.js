@@ -27,7 +27,7 @@ export default function CloudAccess({ children }) {
 
     if (membership?.business_id) {
       await connectDallasBusiness(membership.business_id, membership.role);
-      setOffline(false);
+      setOffline(true);
       return true;
     }
 
@@ -92,7 +92,7 @@ export default function CloudAccess({ children }) {
       const { data, error } = await supabase.rpc('create_dallas_business', { p_name: businessName.trim() });
       if (error) throw error;
       await connectDallasBusiness(data, 'owner');
-      setOffline(false);
+      setOffline(true);
     } catch (e) { setMessage(e.message || 'Could not create the Dallas workspace.'); }
     finally { setBusy(false); }
   }
