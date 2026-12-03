@@ -4,7 +4,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase } from '../lib/supabase';
 import { connectDallasBusiness } from '../lib/dallasCloud';
 
-const OWNER_EMAIL = 'ameeropworastanley@gmail.com';
+const OWNER_EMAIL = 'victorotienootieno1234@gmail.com';
 
 export default function CloudAccess({ children }) {
   const [session, setSession] = useState(null);
