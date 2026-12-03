@@ -63,7 +63,7 @@ export default function CloudAccess({ children }) {
 
     setUserRole('owner');
     // A newly registered owner must not inherit records from another account on this device.
-    setBusinessName((current) => current);
+    setBusinessName('');
     setMessage('Your owner account is signed in. Enter your business name to create its secure cloud workspace.');
     return false;
   }
