@@ -39,6 +39,9 @@ jobs:
       - name: Install Expo web runtime
         run: npx expo install @expo/metro-runtime
 
+      - name: Install desktop packaging tools
+        run: npm install --no-save electron electron-builder
+
       - name: Export offline web app
         shell: pwsh
         run: |
