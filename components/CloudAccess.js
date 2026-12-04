@@ -12,6 +12,7 @@ export default function CloudAccess({ children }) {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [email, setEmail] = useState(OWNER_EMAIL);
+  const [loginMode, setLoginMode] = useState('admin');
   const [password, setPassword] = useState('');
   const [businessName, setBusinessName] = useState('');
   const [message, setMessage] = useState('');
@@ -55,12 +56,8 @@ export default function CloudAccess({ children }) {
       return true;
     }
 
-    // A signed-in account without a business membership can create its own admin workspace.
-    setUserRole('owner');
-    // A newly registered owner must not inherit records from another account on this device.
-    setBusinessName('');
-    setMessage('Your owner account is signed in. Enter your business name to create its secure cloud workspace.');
-    return false;
+    if ((user.email || '').toLowerCase() !== OWNER_EMAIL) { await supabase.auth.signOut(); setSession(null); throw new Error('This login is not linked to a Dallas business. Ask the business admin to create your staff account.'); }
+    setUserRole('owner'); setBusinessName(''); setMessage('Your admin account is ready. Enter your business name to create its separate cloud workspace.'); return false;
   }
 
   useEffect(() => {
@@ -113,11 +110,11 @@ export default function CloudAccess({ children }) {
   }, []);
 
   async function signIn() {
-    if (!email.trim() || !password) return setMessage('Enter your email and password.');
+    if (!email.trim() || !password) return setMessage(loginMode === 'admin' ? 'Enter your admin email and password.' : 'Enter your staff username and password.');
     setBusy(true); setMessage('');
     try {
-      const identifier=email.trim();
-      const credentials=identifier.includes('@')?{email:identifier.toLowerCase(),password}:{phone:identifier.replace(/[\\s()-]/g,''),password};
+      const identifier=email.trim().toLowerCase();
+      const credentials=loginMode === 'staff' ? { email: `${identifier}@dallasstaff.com`, password } : { email: identifier, password };
       const { data, error } = await supabase.auth.signInWithPassword(credentials);
       if (error) throw error;
       await finishConnection(data.user);
@@ -126,6 +123,7 @@ export default function CloudAccess({ children }) {
   }
 
   async function signUp() {
+    if (loginMode !== 'admin') return setMessage('Only an admin can create an owner account.');
     const signupEmail = email.trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(signupEmail)) return setMessage('Enter a valid owner email address.');
     if (password.length < 8) return setMessage('Use a password with at least 8 characters.');
@@ -195,7 +193,7 @@ export default function CloudAccess({ children }) {
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <Text style={styles.logo}>Dallas</Text>
         <Text style={styles.heading}>Your business, across devices.</Text>
-        <Text style={styles.copy}>Sign in with your owner email or your staff phone number and password to connect your business records securely. You can still use Dallas offline at any time.</Text>
+        <Text style={styles.copy}>Choose your account type. Staff accounts are created only by the business admin.</Text>
         {session && userRole === 'owner' ? (
           <>
             <Text style={styles.label}>BUSINESS NAME</Text>
@@ -205,12 +203,16 @@ export default function CloudAccess({ children }) {
           </>
         ) : (
           <>
-            <Text style={styles.label}>OWNER EMAIL OR STAFF PHONE NUMBER</Text>
-            <TextInput value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" autoCorrect={false} placeholder="Owner email or +254712345678" style={styles.input} />
+            <View style={{flexDirection:'row',gap:8,marginBottom:12}}>
+              <TouchableOpacity onPress={()=>{setLoginMode('admin');setEmail(OWNER_EMAIL);setPassword('')}} style={[styles.modeButton,loginMode==='admin'&&styles.modeActive]}><Text style={[styles.modeText,loginMode==='admin'&&styles.modeTextActive]}>Admin login</Text></TouchableOpacity>
+              <TouchableOpacity onPress={()=>{setLoginMode('staff');setEmail('');setPassword('')}} style={[styles.modeButton,loginMode==='staff'&&styles.modeActive]}><Text style={[styles.modeText,loginMode==='staff'&&styles.modeTextActive]}>Staff login</Text></TouchableOpacity>
+            </View>
+            <Text style={styles.label}>{loginMode==='admin'?'ADMIN EMAIL':'STAFF USERNAME'}</Text>
+            <TextInput value={email} onChangeText={setEmail} keyboardType={loginMode==='admin'?'email-address':'default'} autoCapitalize="none" autoCorrect={false} placeholder={loginMode==='admin'?'Admin email address':'Username provided by admin'} style={styles.input} />
             <Text style={styles.label}>PASSWORD</Text>
             <TextInput value={password} onChangeText={setPassword} secureTextEntry autoCapitalize="none" style={styles.input} />
-            <TouchableOpacity disabled={busy} onPress={signIn} style={styles.primary}><Text style={styles.primaryText}>{busy ? 'Please wait…' : 'Sign in'}</Text></TouchableOpacity>
-            <TouchableOpacity disabled={busy} onPress={signUp} style={styles.secondary}><Text style={styles.secondaryText}>Create owner account</Text></TouchableOpacity>
+            <TouchableOpacity disabled={busy} onPress={signIn} style={styles.primary}><Text style={styles.primaryText}>{busy ? 'Please wait…' : loginMode==='admin'?'Sign in as admin':'Sign in as staff'}</Text></TouchableOpacity>
+            {loginMode==='admin'&&<TouchableOpacity disabled={busy} onPress={signUp} style={styles.secondary}><Text style={styles.secondaryText}>Create new admin account</Text></TouchableOpacity>}
           </>
         )}
         {!!message && <Text style={styles.message}>{message}</Text>}
@@ -233,6 +235,7 @@ const styles = StyleSheet.create({
   input:{backgroundColor:'white',borderColor:'#DCE5DC',borderWidth:1,borderRadius:10,padding:14,fontSize:16,color:'#173D2B'},
   primary:{backgroundColor:'#123B2D',padding:15,borderRadius:10,alignItems:'center',marginTop:18},
   primaryText:{color:'white',fontWeight:'900'},
+  modeButton:{flex:1,borderWidth:1,borderColor:'#DCE5DC',padding:12,borderRadius:10,alignItems:'center'},modeActive:{backgroundColor:'#123B2D',borderColor:'#123B2D'},modeText:{color:'#66736A',fontWeight:'800'},modeTextActive:{color:'white'},
   secondary:{borderWidth:1,borderColor:'#123B2D',padding:14,borderRadius:10,alignItems:'center',marginTop:10},
   secondaryText:{color:'#123B2D',fontWeight:'800'},
   message:{color:'#A34B35',fontSize:13,lineHeight:19,marginTop:14,textAlign:'center'},
