@@ -55,12 +55,7 @@ export default function CloudAccess({ children }) {
       return true;
     }
 
-    if ((user.email || '').toLowerCase() !== OWNER_EMAIL) {
-      setUserRole('offline');
-      setMessage('This account has not been added to a Dallas business yet. Ask the owner to invite you.');
-      return false;
-    }
-
+    // A signed-in account without a business membership can create its own admin workspace.
     setUserRole('owner');
     // A newly registered owner must not inherit records from another account on this device.
     setBusinessName('');
@@ -131,11 +126,12 @@ export default function CloudAccess({ children }) {
   }
 
   async function signUp() {
-    if (email.trim().toLowerCase() !== OWNER_EMAIL) return setMessage('The first Dallas owner account must use the designated owner email.');
+    const signupEmail = email.trim().toLowerCase();
+    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(signupEmail)) return setMessage('Enter a valid owner email address.');
     if (password.length < 8) return setMessage('Use a password with at least 8 characters.');
     setBusy(true); setMessage('');
     try {
-      const { data, error } = await supabase.auth.signUp({ email: OWNER_EMAIL, password });
+      const { data, error } = await supabase.auth.signUp({ email: signupEmail, password });
       if (error) throw error;
       if (data.session) await finishConnection(data.user);
       else setMessage('Account request submitted. Check the owner email inbox, verify the address, then return and sign in.');
@@ -200,7 +196,7 @@ export default function CloudAccess({ children }) {
         <Text style={styles.logo}>Dallas</Text>
         <Text style={styles.heading}>Your business, across devices.</Text>
         <Text style={styles.copy}>Sign in with your owner email or your staff phone number and password to connect your business records securely. You can still use Dallas offline at any time.</Text>
-        {session && (session.user.email || '').toLowerCase() === OWNER_EMAIL ? (
+        {session && userRole === 'owner' ? (
           <>
             <Text style={styles.label}>BUSINESS NAME</Text>
             <TextInput value={businessName} onChangeText={setBusinessName} placeholder="Enter your business name" style={styles.input} />
