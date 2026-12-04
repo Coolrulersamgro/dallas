@@ -45,8 +45,8 @@ export default function CloudAccess({ children }) {
     if (memberError) throw memberError;
 
     if (membership?.business_id) {
-      if (requestedMode === 'admin' && membership.role !== 'owner') throw new Error('This account is not the Dallas admin account. Choose Staff login or use the admin email.');
-      if (requestedMode === 'staff' && !['cashier', 'manager'].includes(membership.role)) throw new Error('This account is not registered as staff. Choose Admin login or ask the owner to create your staff account.');
+      if (requestedMode !== 'auto' && requestedMode === 'admin' && membership.role !== 'owner') throw new Error('This account is not the Dallas admin account. Choose Staff login or use the admin email.');
+      if (requestedMode !== 'auto' && requestedMode === 'staff' && !['cashier', 'manager'].includes(membership.role)) throw new Error('This account is not registered as staff. Choose Admin login or ask the owner to create your staff account.');
       setSession({ user });
       setUserRole(membership.role);
       const identity = { userId:user.id, email:user.email || '', phone:user.phone || '', role:membership.role, businessId:membership.business_id };
@@ -76,7 +76,7 @@ export default function CloudAccess({ children }) {
       const online = await checkNetwork();
       if (mounted) setNetworkAvailable(online);
       if (data?.session) {
-        try { await finishConnection(data.session.user); }
+        try { await finishConnection(data.session.user, 'auto'); }
         catch (e) {
           const cachedRaw = await AsyncStorage.getItem(IDENTITY_KEY);
           const cached = cachedRaw ? JSON.parse(cachedRaw) : null;
@@ -104,7 +104,7 @@ export default function CloudAccess({ children }) {
       if (online && offlineRef.current) {
         const { data } = await supabase.auth.getSession();
         if (data?.session) {
-          try { await finishConnection(data.session.user, accessMode); setMessage('Online mode restored. Dallas is syncing your records.'); }
+          try { await finishConnection(data.session.user, 'auto'); setMessage('Online mode restored. Dallas is syncing your records.'); }
           catch { setMessage('Internet is back, but cloud sync is still reconnecting. Your local records remain safe.'); }
         } else { setOffline(false); setMessage('Internet connection restored. Sign in to connect your Dallas account.'); }
       }
