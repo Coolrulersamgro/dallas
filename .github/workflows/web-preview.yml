@@ -11,6 +11,16 @@ on:
       - 'assets/**'
       - 'public/**'
       - '.github/workflows/web-preview.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'App.js'
+      - 'app.json'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'assets/**'
+      - 'public/**'
+      - '.github/workflows/web-preview.yml'
   workflow_dispatch:
 
 permissions:
@@ -19,14 +29,11 @@ permissions:
   id-token: write
 
 concurrency:
-  group: dallas-web-preview
+  group: dallas-web-preview-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
-  build-and-deploy:
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+  build:
     runs-on: ubuntu-latest
     steps:
       - name: Check out source
@@ -48,21 +55,19 @@ jobs:
           EXPO_PUBLIC_BASE_URL: /dallas
         run: npx expo export --platform web --output-dir dist
 
-      - name: Configure GitHub Pages
-        uses: actions/configure-pages@v5
-          with:
-            enablement: true
-
       - name: Add Pages files
+        if: github.event_name != 'pull_request'
         run: |
           touch dist/.nojekyll
           cp dist/index.html dist/404.html
 
-      - name: Upload web preview
+      - name: Upload Pages artifact
+        if: github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@v3
         with:
           path: dist
 
       - name: Deploy live preview
+        if: github.event_name != 'pull_request'
         id: deployment
         uses: actions/deploy-pages@v4
