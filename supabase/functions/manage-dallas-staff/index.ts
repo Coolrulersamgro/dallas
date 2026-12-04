@@ -27,18 +27,21 @@ Deno.serve(async (req: Request) => {
   if (userError || !userData.user) return json({ error: "Your session is invalid or expired. Sign in again." }, 401);
   const caller = userData.user;
 
-  const admin = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
-  const { data: ownerMembership, error: ownerError } = await admin
-    .from("business_members")
-    .select("business_id, role")
-    .eq("user_id", caller.id)
-    .eq("role", "owner")
-    .maybeSingle();
-  if (ownerError || !ownerMembership) return json({ error: "Only the Dallas owner can manage staff accounts." }, 403);
-
   let body: any;
   try { body = await req.json(); } catch { return json({ error: "Invalid request body." }, 400); }
   const action = String(body?.action || "");
+  const businessId = String(body?.businessId || "").trim();
+
+  const admin = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
+  let membershipQuery = admin
+    .from("business_members")
+    .select("business_id, role")
+    .eq("user_id", caller.id)
+    .eq("role", "owner");
+  if (businessId) membershipQuery = membershipQuery.eq("business_id", businessId);
+  const { data: ownerMembership, error: ownerError } = await membershipQuery.maybeSingle();
+  if (ownerError) return json({ error: "Could not identify the active Dallas workspace. Sign out and sign in again, then retry." }, 409);
+  if (!ownerMembership) return json({ error: "Only the Dallas owner can manage staff accounts in this workspace." }, 403);
 
   if (action === "list") {
     const { data: members, error } = await admin
