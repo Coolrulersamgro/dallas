@@ -127,7 +127,7 @@ export default function CloudAccess({ children }) {
 
   async function signUp() {
     const signupEmail = email.trim().toLowerCase();
-    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(signupEmail)) return setMessage('Enter a valid owner email address.');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(signupEmail)) return setMessage('Enter a valid owner email address.');
     if (password.length < 8) return setMessage('Use a password with at least 8 characters.');
     setBusy(true); setMessage('');
     try {
